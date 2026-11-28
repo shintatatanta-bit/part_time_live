@@ -412,15 +412,15 @@ function registerNewStaff(formData) {
     
     // 💡 通常のWebアプリURLベースで個別URLを発行する
     var webAppUrl = ScriptApp.getService().getUrl();
-    // ▼ この行の末尾に "&openExternalBrowser=1" を追加
     var staffUrl = webAppUrl + "?page=staff&staffId=" + staffId + "&openExternalBrowser=1";
+    var staffStatus = formData.status || "有効";
     
     sheet.appendRow([
       staffId,
       formData.staffName,
-      formData.lineUserId || "", // LINE IDも確実に保存
+      formData.lineUserId || "",
       formData.assignedAccount,
-      "有効",
+      staffStatus,
       timestamp,
       staffUrl,
       formData.displayChar
@@ -508,7 +508,7 @@ function deleteStaffById(staffId) {
 }
 
 /**
- * 指定された期間の勤怠データを集計する関数（製造・レストラン区分対応版）
+ * 指定された期間の勤怠データを集計する関数（製造・レストラン区分＆臨時スタッフ対応版）
  */
 function getKintaiSummary(startDate, endDate) {
   try {
@@ -521,20 +521,23 @@ function getKintaiSummary(startDate, endDate) {
     for (var i = 1; i < staffData.length; i++) {
       var sId = staffData[i][0];
       var sName = String(staffData[i][1] || "").trim();
+      var sStatus = String(staffData[i][4] || "").trim();
       
       if (isTestStaff(sName)) continue;
+      // 退職済みは除外（「有効」または「臨時」を対象）
+      if (sStatus === "退職") continue;
 
       if (sId) {
         staffMap[sId] = {
           staffId: sId,
           staffName: staffData[i][1],
           assignedAccount: staffData[i][3],
+          status: sStatus || "有効",
           daysCount: 0,
           totalCost: 0,
           totalWorkMinutes: 0,
           totalBreakMinutes: 0,
           totalWorkHoursStr: "0時間0分",
-          // 💡 区分別の集計用
           mfgWorkMinutes: 0,
           mfgCost: 0,
           restWorkMinutes: 0,
@@ -569,7 +572,6 @@ function getKintaiSummary(startDate, endDate) {
       var endTime = row[5];
       var breakMins = Number(row[6]) || 0;
       var cost = Number(row[7]) || 0;
-      // 💡 J列（インデックス9）が「レストラン」ならレストラン、それ以外（空欄含む）は「製造」
       var category = (String(row[9] || "").trim() === "レストラン") ? "レストラン" : "製造";
       
       if (!reqId || !sId || !workDateRaw) continue;
@@ -618,7 +620,6 @@ function getKintaiSummary(startDate, endDate) {
             }
           }
 
-          // 💡 製造・レストラン別に集計
           if (category === "レストラン") {
             staffMap[sId].restWorkMinutes += (workMins > 0 ? workMins : 0);
             staffMap[sId].restCost += cost;
@@ -653,6 +654,11 @@ function getKintaiSummary(startDate, endDate) {
     var summaryList = [];
     for (var key in staffMap) {
       var item = staffMap[key];
+      // 💡 「臨時」スタッフは、指定期間内に申請データ（daysCount > 0）がある場合のみ集計に含める
+      if (item.status === "臨時" && item.daysCount === 0) {
+        continue;
+      }
+
       item.totalWorkHoursStr = Math.floor(item.totalWorkMinutes / 60) + "時間" + (item.totalWorkMinutes % 60) + "分";
       
       var brH = Math.floor(item.totalBreakMinutes / 60);

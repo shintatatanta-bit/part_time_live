@@ -696,6 +696,12 @@ overflow: visible !important; /* 👈 スティッキーが隠れたり途切れ
               <label style="display: block; font-weight: bold; font-size: 0.8rem; color: #475569; margin-top: 10px;">割当LINEアカウント</label>
               <select id="manualAssignedAccount" style="width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.9rem; background: #fff;"></select>
 
+<label style="display: block; font-weight: bold; font-size: 0.8rem; color: #475569; margin-top: 10px;">スタッフ区分</label>
+<select id="manualStaffStatus" style="width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.9rem; background: #fff;">
+  <option value="有効">通常（在籍）</option>
+  <option value="臨時">臨時（1日・単発）</option>
+</select>
+
               <button type="button" onclick="submitManualStaffRegistration()" style="background: #059669; color: white; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: bold; cursor: pointer; width: 100%; padding: 10px; margin-top: 16px;">この内容で手動登録する</button>
             </form>
           </div>
@@ -2836,25 +2842,28 @@ function renderMonthlyMemoSummary() {
         }
       }
 
-      // 💡 管理画面からの手動登録を実行する関数
+      // 💡 管理画面からの手動登録を実行する関数（LINE IDは任意・臨時スタッフ対応）
       function submitManualStaffRegistration() {
         var staffName = document.getElementById('manualStaffName').value.trim();
         var displayChar = document.getElementById('manualDisplayChar').value.trim();
         var lineUserId = document.getElementById('manualLineUserId').value.trim();
         var assignedAccount = document.getElementById('manualAssignedAccount').value;
+        var statusEl = document.getElementById('manualStaffStatus');
+        var status = statusEl ? statusEl.value : "有効";
 
-        if (!staffName || !displayChar || !lineUserId) {
-          alert('氏名、カレンダー表示文字、LINE IDをすべて入力してください。');
+        if (!staffName || !displayChar) {
+          alert('氏名とカレンダー表示文字を入力してください。');
           return;
         }
 
-        if (!confirm('スタッフ「' + staffName + '」を手動登録しますか？')) return;
+        if (!confirm('スタッフ「' + staffName + '」を登録しますか？')) return;
 
         var data = {
           staffName: staffName,
           displayChar: displayChar,
           lineUserId: lineUserId,
-          assignedAccount: assignedAccount
+          assignedAccount: assignedAccount,
+          status: status
         };
 
         google.script.run
