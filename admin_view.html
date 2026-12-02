@@ -865,12 +865,20 @@ overflow: visible !important; /* 👈 スティッキーが隠れたり途切れ
           指定した月の「前半」「後半」および「合計支払額」を一覧で確認できます。
         </p>
         
-        <div class="flex-row" style="align-items: flex-end; gap: 10px; margin-bottom: 16px;">
-          <div class="flex-col" style="max-width: 200px;">
+        <div class="flex-row" style="align-items: flex-end; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;">
+          <div class="flex-col" style="max-width: 180px;">
             <label>対象月</label>
             <input type="month" id="paymentMonthInput" onchange="loadPaymentData()" style="margin-top:4px;">
           </div>
           <button type="button" class="secondary" style="margin-bottom:0;" onclick="loadPaymentData()">🔄 更新</button>
+
+          <div style="display: flex; align-items: flex-end; gap: 6px; margin-left: auto; background: #f8fafc; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+            <div>
+              <label style="margin-top: 0;">今村立替額</label>
+              <input type="number" id="imamuraAdvanceInput" min="0" step="1" placeholder="0" style="width: 130px; margin-top: 4px; padding: 6px 10px;">
+            </div>
+            <button type="button" class="secondary" style="background: var(--accent-color); color: #fff; border: none; padding: 7px 14px;" onclick="saveImamuraAdvanceAmount(this)">保存</button>
+          </div>
         </div>
 
         <div style="overflow-x: auto; max-height: 450px; margin-bottom: 16px;">
@@ -3206,6 +3214,7 @@ var draggedSourceDate = null;
         var tbody = document.getElementById('paymentTableBody');
         
         if (!ym) return;
+        loadImamuraAdvance(ym);
         tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--text-sub);">集計中... しばらくお待ちください</td></tr>';
         
         google.script.run
@@ -3278,6 +3287,49 @@ var draggedSourceDate = null;
           .getMonthlyPaymentSummary(ym);
       }
       
+      function loadImamuraAdvance(ym) {
+        var inputEl = document.getElementById('imamuraAdvanceInput');
+        if (!inputEl || !ym) return;
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (res && res.success) {
+              inputEl.value = res.amount || 0;
+            }
+          })
+          .getImamuraAdvance(ym);
+      }
+
+      function saveImamuraAdvanceAmount(btn) {
+        var ym = document.getElementById('paymentMonthInput').value;
+        var inputEl = document.getElementById('imamuraAdvanceInput');
+        if (!ym) {
+          alert('対象月を選択してください。');
+          return;
+        }
+        var amount = Number(inputEl ? inputEl.value : 0) || 0;
+        var origText = btn ? btn.innerText : '保存';
+        if (btn) {
+          btn.disabled = true;
+          btn.innerText = '保存中...';
+        }
+
+        google.script.run
+          .withSuccessHandler(function(res) {
+            showToast(res.message, res.success);
+            if (btn) {
+              btn.disabled = false;
+              btn.innerText = origText;
+            }
+          })
+          .withFailureHandler(function(err) {
+            alert('通信エラー: ' + err.message);
+            if (btn) {
+              btn.disabled = false;
+              btn.innerText = origText;
+            }
+          })
+          .saveImamuraAdvance(ym, amount);
+      }
     </script>
 
 <!-- 📄 請求書発行 モーダルポップアップ -->

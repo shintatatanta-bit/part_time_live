@@ -4013,3 +4013,68 @@ function generateInvoicePdf(summaryData) {
     return { success: false, message: e.message };
   }
 }
+
+/**
+ * 💡 指定月の「今村立替額」を取得する関数
+ */
+function getImamuraAdvance(yearMonth) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName("今村立替額");
+    if (!sheet) return { success: true, amount: 0 };
+
+    var data = sheet.getDataRange().getValues();
+    var targetYm = String(yearMonth || "").trim();
+    for (var i = 1; i < data.length; i++) {
+      if (String(data[i][0] || "").trim() === targetYm) {
+        return { success: true, amount: Number(data[i][1]) || 0 };
+      }
+    }
+    return { success: true, amount: 0 };
+  } catch (e) {
+    return { success: false, amount: 0, message: e.message };
+  }
+}
+
+/**
+ * 💡 指定月の「今村立替額」を保存する関数
+ */
+function saveImamuraAdvance(yearMonth, amount) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName("今村立替額");
+    if (!sheet) {
+      sheet = ss.insertSheet("今村立替額");
+      sheet.appendRow(["yearMonth", "amount", "updatedAt"]);
+    }
+
+    var targetYm = String(yearMonth || "").trim();
+    if (!targetYm) {
+      return { success: false, message: "対象月が選択されていません。" };
+    }
+
+    var numAmount = Number(amount);
+    if (isNaN(numAmount)) numAmount = 0;
+
+    var data = sheet.getDataRange().getValues();
+    var targetRow = -1;
+    for (var i = 1; i < data.length; i++) {
+      if (String(data[i][0] || "").trim() === targetYm) {
+        targetRow = i + 1;
+        break;
+      }
+    }
+
+    var now = new Date();
+    if (targetRow !== -1) {
+      sheet.getRange(targetRow, 2).setValue(numAmount);
+      sheet.getRange(targetRow, 3).setValue(now);
+    } else {
+      sheet.appendRow([targetYm, numAmount, now]);
+    }
+
+    return { success: true, amount: numAmount, message: "今村立替額を保存しました！" };
+  } catch (e) {
+    return { success: false, message: "保存エラー: " + e.message };
+  }
+}
