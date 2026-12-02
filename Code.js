@@ -4017,6 +4017,9 @@ function generateInvoicePdf(summaryData) {
 /**
  * 💡 指定月の「今村立替額」を取得する関数
  */
+/**
+ * 💡 指定月の「今村立替額」を取得する関数（日付型自動変換対策済み）
+ */
 function getImamuraAdvance(yearMonth) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -4025,8 +4028,21 @@ function getImamuraAdvance(yearMonth) {
 
     var data = sheet.getDataRange().getValues();
     var targetYm = String(yearMonth || "").trim();
+
     for (var i = 1; i < data.length; i++) {
-      if (String(data[i][0] || "").trim() === targetYm) {
+      var cellVal = data[i][0];
+      if (!cellVal) continue;
+
+      // スプレッドシート側でDate型に変換されている場合は "yyyy-MM" に整形して比較
+      var rowYm = "";
+      if (cellVal instanceof Date) {
+        rowYm = Utilities.formatDate(cellVal, "Asia/Tokyo", "yyyy-MM");
+      } else {
+        var str = String(cellVal).trim();
+        rowYm = (str.length >= 7 && str.indexOf("-") !== -1) ? str.substring(0, 7) : str;
+      }
+
+      if (rowYm === targetYm) {
         return { success: true, amount: Number(data[i][1]) || 0 };
       }
     }
@@ -4037,7 +4053,7 @@ function getImamuraAdvance(yearMonth) {
 }
 
 /**
- * 💡 指定月の「今村立替額」を保存する関数
+ * 💡 指定月の「今村立替額」を保存する関数（文字列強制保存＆日付型対策済み）
  */
 function saveImamuraAdvance(yearMonth, amount) {
   try {
@@ -4059,7 +4075,18 @@ function saveImamuraAdvance(yearMonth, amount) {
     var data = sheet.getDataRange().getValues();
     var targetRow = -1;
     for (var i = 1; i < data.length; i++) {
-      if (String(data[i][0] || "").trim() === targetYm) {
+      var cellVal = data[i][0];
+      if (!cellVal) continue;
+
+      var rowYm = "";
+      if (cellVal instanceof Date) {
+        rowYm = Utilities.formatDate(cellVal, "Asia/Tokyo", "yyyy-MM");
+      } else {
+        var str = String(cellVal).trim();
+        rowYm = (str.length >= 7 && str.indexOf("-") !== -1) ? str.substring(0, 7) : str;
+      }
+
+      if (rowYm === targetYm) {
         targetRow = i + 1;
         break;
       }
@@ -4067,10 +4094,13 @@ function saveImamuraAdvance(yearMonth, amount) {
 
     var now = new Date();
     if (targetRow !== -1) {
+      // 既存の行（Date型になっていた場合も含め）を文字列に上書き修正
+      sheet.getRange(targetRow, 1).setValue("'" + targetYm);
       sheet.getRange(targetRow, 2).setValue(numAmount);
       sheet.getRange(targetRow, 3).setValue(now);
     } else {
-      sheet.appendRow([targetYm, numAmount, now]);
+      // 先頭に ' を付けて日付への自動変換を防ぐ
+      sheet.appendRow(["'" + targetYm, numAmount, now]);
     }
 
     return { success: true, amount: numAmount, message: "今村立替額を保存しました！" };
