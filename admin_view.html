@@ -2095,20 +2095,29 @@ html += '</div>';
 
       function loadPendingStaff() {
         var container = document.getElementById('pendingStaffContainer');
+        if (!container) return;
         container.innerHTML = '<div style="text-align: center; color: var(--text-sub); font-size: 0.85rem; padding: 6px;">確認中...</div>';
 
         google.script.run
           .withSuccessHandler(function(res) {
-            if (!res.success || res.pendingList.length === 0) {
+            if (!res || !res.success) {
+              container.innerHTML = '<div style="text-align: center; color: var(--danger-color); font-size: 0.85rem; padding: 6px;">未提出者の確認に失敗しました <button type="button" class="secondary" style="margin-left:8px; padding:2px 8px; font-size:0.75rem;" onclick="loadPendingStaff()">再試行</button></div>';
+              return;
+            }
+            if (!res.pendingList || res.pendingList.length === 0) {
               container.innerHTML = '<div style="text-align: center; color: var(--success-color); font-size: 0.85rem; padding: 6px; font-weight: 600;">🎉 過去1か月間に未提出のシフトはありません！</div>';
               return;
             }
             var html = '<ul style="margin: 0; padding-left: 18px; font-size: 0.8rem; color: var(--danger-color);">';
             res.pendingList.forEach(function(staff) {
-              html += '<li style="margin-bottom: 2px;"><strong>' + escapeHtml(staff.staffName) + '</strong> さん（予定日: ' + staff.targetDate + '）</li>';
+              html += '<li style="margin-bottom: 2px;"><strong>' + escapeHtml(staff.staffName) + '</strong> さん（予定日: ' + escapeHtml(staff.targetDate) + '）</li>';
             });
             html += '</ul>';
             container.innerHTML = html;
+          })
+          .withFailureHandler(function(err) {
+            console.error('未提出者アラート取得エラー:', err);
+            container.innerHTML = '<div style="text-align: center; color: var(--danger-color); font-size: 0.85rem; padding: 6px;">読み込みがタイムアウトしました <button type="button" class="secondary" style="margin-left:8px; padding:2px 8px; font-size:0.75rem;" onclick="loadPendingStaff()">再試行</button></div>';
           })
           .getKintaiPendingStaff();
       }
