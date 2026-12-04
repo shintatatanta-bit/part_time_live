@@ -4400,3 +4400,103 @@ function archiveOldAttendanceAndShifts(cutoffDateStr, dryRun) {
     return { success: false, message: "アーカイブエラー: " + e.message };
   }
 }
+
+/**
+ * 💡 指定した基準日（YYYY-MM-DD）より古い「連絡履歴」「希望通知ログ」も
+ *    あわせてアーカイブシートへ移動する関数（dryRun対応）
+ */
+function archiveOldLogs(cutoffDateStr, dryRun) {
+  try {
+    var cutoff = String(cutoffDateStr || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) {
+      return { success: false, message: "基準日は YYYY-MM-DD 形式で指定してください。" };
+    }
+
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var summary = { historyMoved: 0, notifMoved: 0, dryRun: !!dryRun };
+
+    function toYmd(raw) {
+      if (!raw) return "";
+      if (raw instanceof Date) {
+        return Utilities.formatDate(raw, "Asia/Tokyo", "yyyy-MM-dd");
+      }
+      var d = new Date(raw);
+      if (!isNaN(d.getTime())) {
+        return Utilities.formatDate(d, "Asia/Tokyo", "yyyy-MM-dd");
+      }
+      var str = String(raw).trim();
+      return str.length >= 10 ? str.substring(0, 10) : "";
+    }
+
+    // 1. 連絡履歴（B列 / index 1 が timestamp）
+    var hSheet = ss.getSheetByName("連絡履歴");
+    if (hSheet && hSheet.getLastRow() > 1) {
+      var hValues = hSheet.getDataRange().getValues();
+      var hHeader = hValues[0];
+      var hKeep = [hHeader];
+      var hArchive = [];
+
+      for (var i = 1; i < hValues.length; i++) {
+        var hYmd = toYmd(hValues[i][1]);
+        if (hYmd && hYmd < cutoff) {
+          hArchive.push(hValues[i]);
+        } else {
+          hKeep.push(hValues[i]);
+        }
+      }
+      summary.historyMoved = hArchive.length;
+
+      if (!dryRun && hArchive.length > 0) {
+        var hArchSheet = ss.getSheetByName("連絡履歴_アーカイブ");
+        if (!hArchSheet) {
+          hArchSheet = ss.insertSheet("連絡履歴_アーカイブ");
+          hArchSheet.appendRow(hHeader);
+        }
+        hArchSheet.getRange(hArchSheet.getLastRow() + 1, 1, hArchive.length, hHeader.length).setValues(hArchive);
+
+        hSheet.clearContents();
+        hSheet.getRange(1, 1, hKeep.length, hHeader.length).setValues(hKeep);
+      }
+    }
+
+    // 2. 希望通知ログ（E列 / index 4 が timestamp）
+    var nSheet = ss.getSheetByName("希望通知ログ");
+    if (nSheet && nSheet.getLastRow() > 1) {
+      var nValues = nSheet.getDataRange().getValues();
+      var nHeader = nValues[0];
+      var nKeep = [nHeader];
+      var nArchive = [];
+
+      for (var j = 1; j < nValues.length; j++) {
+        var nYmd = toYmd(nValues[j][4]);
+        if (nYmd && nYmd < cutoff) {
+          nArchive.push(nValues[j]);
+        } else {
+          nKeep.push(nValues[j]);
+        }
+      }
+      summary.notifMoved = nArchive.length;
+
+      if (!dryRun && nArchive.length > 0) {
+        var nArchSheet = ss.getSheetByName("希望通知ログ_アーカイブ");
+        if (!nArchSheet) {
+          nArchSheet = ss.insertSheet("希望通知ログ_アーカイブ");
+          nArchSheet.appendRow(nHeader);
+        }
+        nArchSheet.getRange(nArchSheet.getLastRow() + 1, 1, nArchive.length, nHeader.length).setValues(nArchive);
+
+        nSheet.clearContents();
+        nSheet.getRange(1, 1, nKeep.length, nHeader.length).setValues(nKeep);
+      }
+    }
+
+    return {
+      success: true,
+      summary: summary,
+      message: (dryRun ? "[確認のみ] " : "") +
+        "基準日(" + cutoff + ")より前の移動対象: 連絡履歴 " + summary.historyMoved + "件 / 希望通知ログ " + summary.notifMoved + "件"
+    };
+  } catch (e) {
+    return { success: false, message: "ログアーカイブエラー: " + e.message };
+  }
+}
