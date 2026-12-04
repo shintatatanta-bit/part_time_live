@@ -1792,6 +1792,22 @@ html += '</div>';
         return { yearMonth: ym, half: half, periodKey: ym + '_' + half };
       }
 
+      function renderPendingBadgesBatch_(staffIds) {
+        if (!staffIds || staffIds.length === 0) return;
+        google.script.run
+          .withSuccessHandler(function(pendingMap) {
+            pendingMap = pendingMap || {};
+            staffIds.forEach(function(sId) {
+              var dates = pendingMap[sId] || [];
+              var badgeEl = document.getElementById('staff-alert-' + sId);
+              if (badgeEl && dates.length > 0) {
+                badgeEl.innerHTML = '<span style="background: #fee2e2; color: #991b1b; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-left: 6px;">⚠️ 未提出 (' + escapeHtml(dates.join(", ")) + ')</span>';
+              }
+            });
+          })
+          .getStaffPendingDatesMap(staffIds);
+      }
+
       function renderSummaryCardsWithWages(staffSummaryList, periodInfo, grandTotal, container, totalBox) {
   var openedCardIds = [];
   document.querySelectorAll('.staff-card.open').forEach(function(el) {
@@ -1866,6 +1882,7 @@ html += '</div>';
       });
 
       container.innerHTML = html;
+      renderPendingBadgesBatch_(staffIds);
 
       if (grandTotal) {
         var taxExcludedTransport = Math.round(gTotalCost / 1.1);
