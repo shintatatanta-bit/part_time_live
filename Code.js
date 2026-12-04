@@ -4109,11 +4109,68 @@ function saveImamuraAdvance(yearMonth, amount) {
   }
 }
 
+/**
+ * 💡 複数スタッフの有効時給を「時給管理シートの1回読込」でまとめて取得する関数
+ */
 function getEffectiveWagesMap(staffIds, yearMonth, half) {
   var result = {};
-  (staffIds || []).forEach(function(sId) {
-    result[sId] = getEffectiveHourlyWage(sId, yearMonth, half);
+  var idList = (staffIds || []).map(function(id) { return String(id || "").trim(); }).filter(Boolean);
+  if (idList.length === 0) return result;
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("時給管理");
+  var targetYm = String(yearMonth || "").trim();
+  var targetHalf = String(half || "").trim();
+  var targetValue = Number(targetYm.replace("-", "")) * 2 + (targetHalf === "second" ? 1 : 0);
+
+  if (!sheet) {
+    idList.forEach(function(sId) { result[sId] = 1000; });
+    return result;
+  }
+
+  var data = sheet.getDataRange().getValues();
+  var byStaff = {};
+
+  for (var i = 1; i < data.length; i++) {
+    var sId = String(data[i][0] || "").trim();
+    if (!sId) continue;
+    var pKey = String(data[i][1] || "").trim();
+    var wage = Number(data[i][2]) || 0;
+
+    if (!byStaff[sId]) {
+      byStaff[sId] = { defaultWage: 1000, periodMap: {} };
+    }
+    if (pKey === "default") {
+      byStaff[sId].defaultWage = wage;
+    } else if (pKey.indexOf("_") !== -1) {
+      var parts = pKey.split("_");
+      var pVal = Number(String(parts[0]).replace("-", "")) * 2 + (parts[1] === "second" ? 1 : 0);
+      byStaff[sId].periodMap[pVal] = wage;
+    }
+  }
+
+  idList.forEach(function(sId) {
+    var info = byStaff[sId];
+    if (!info) {
+      result[sId] = 1000;
+      return;
+    }
+    if (info.periodMap[targetValue] !== undefined) {
+      result[sId] = info.periodMap[targetValue];
+      return;
+    }
+    var bestVal = -1;
+    var bestWage = -1;
+    for (var key in info.periodMap) {
+      var kNum = Number(key);
+      if (kNum <= targetValue && kNum > bestVal) {
+        bestVal = kNum;
+        bestWage = info.periodMap[kNum];
+      }
+    }
+    result[sId] = (bestWage !== -1) ? bestWage : info.defaultWage;
   });
+
   return result;
 }
 
@@ -4136,13 +4193,196 @@ function getCalendarBundle(yearMonth) {
 }
 
 /**
- * 💡 指定スタッフ一覧の過去1か月間の未提出日を1回でまとめて取得する関数
+ * 💡 複数スタッフの過去1か月間の未提出日を「シフト予定・申請データの各1回読込」でまとめて取得する関数
+ */
+function getStaffPendingDatesMap(staffIds) {
+  var result = {};
+  var targetSet = {};
+  (staffIds || []).forEach(function(id) {
+    var k = String(id || "").trim();
+    if (k) {
+      targetSet[k] = true;
+      result[k] = [];
+    }
+  });
+  var keys = Object.keys(targetSet);
+  if (keys.length === 0) return result;
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var today = new Date();
+  var startDate = new Date();
+  startDate.setDate(today.getDate() - 30);
+
+  var todayStr = Utilities.formatDate(today, "Asia/Tokyo", "yyyy-MM-dd");
+  var startStr = Utilities.formatDate(startDate, "Asia/Tokyo", "yyyy-MM-dd");
+
+  var scheduledByStaff = {};
+  keys.forEach(function(k) { scheduledByStaff[k] = {}; });
+
+  var shiftSheet = ss.getSheetByName("シフト予定");
+  if (shiftSheet) {
+    var shiftData = shiftSheet.getDataRange().getValues();
+    for (var i = 1; i < shiftData.length; i++) {
+      var sId = String(shiftData[i][2] || "").trim();
+      if (!targetSet[sId]) continue;
+      var wDate = shiftData[i][1];
+      if (!wDate) continue;
+      var d = new Date(wDate);
+      if (isNaN(d.getTime())) continue;
+      var dStr = Utilities.formatDate(d, "Asia/Tokyo", "yyyy-MM-dd");
+      if (dStr >= startStr && dStr <= todayStr) {
+        scheduledByStaff[sId][dStr] = true;
+      }
+    }
+  }
+
+  var dataSheet = ss.getSheetByName("申請データ");
+  if (dataSheet) {
+    var kintaiData = dataSheet.getDataRange().getValues();
+    for (var j = 1; j < kintaiData.length; j++) {
+      var kStaffId = String(kintaiData[j][1] || "").trim();
+      if (!targetSet[kStaffId]) continue;
+      var kDate = kintaiData[j][3];
+      if (!kDate) continue;
+      var kd = new Date(kDate);
+      if (isNaN(kd.getTime())) continue;
+      var kdStr = Utilities.formatDate(kd, "Asia/Tokyo", "yyyy-MM-dd");
+      if (scheduledByStaff[kStaffId] && scheduledByStaff[kStaffId][kdStr]) {
+        delete scheduledByStaff[kStaffId][kdStr];
+      }
+    }
+  }
+
+  keys.forEach(function(sId) {
+    var arr = Object.keys(scheduledByStaff[sId] || {});
+    arr.sort(function(a, b) { return new Date(a) - new Date(b); });
+    result[sId] = arr;
+  });
+
+  return result;
+}
+
+/**
+ * 💡 複数スタッフの有効時給を1回の通信でまとめて取得する関数
+ */
+function getEffectiveWagesMap(staffIds, yearMonth, half) {
+  var result = {};
+  (staffIds || []).forEach(function(sId) {
+    if (!sId) return;
+    result[sId] = getEffectiveHourlyWage(sId, yearMonth, half);
+  });
+  return result;
+}
+
+/**
+ * 💡 複数スタッフの過去1か月間の未提出日を1回の通信でまとめて取得する関数
  */
 function getStaffPendingDatesMap(staffIds) {
   var result = {};
   (staffIds || []).forEach(function(sId) {
+    if (!sId) return;
     var res = getStaffPendingDates(sId);
     result[sId] = (res && res.success && Array.isArray(res.pendingDates)) ? res.pendingDates : [];
   });
   return result;
+}
+
+/**
+ * 💡 指定した基準日（YYYY-MM-DD）より古い「申請データ」「シフト予定」をアーカイブシートへ移動する関数
+ * 例: archiveOldAttendanceAndShifts("2026-09-01", true) -> 2026-09-01 未満を移動
+ * dryRun が true の場合は移動せず対象件数のみ返します
+ */
+function archiveOldAttendanceAndShifts(cutoffDateStr, dryRun) {
+  try {
+    var cutoff = String(cutoffDateStr || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) {
+      return { success: false, message: "基準日は YYYY-MM-DD 形式で指定してください。" };
+    }
+
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var movedSummary = { kintaiMoved: 0, shiftMoved: 0, dryRun: !!dryRun };
+
+    function parseYmd(raw) {
+      if (!raw) return "";
+      if (raw instanceof Date) {
+        return Utilities.formatDate(raw, "Asia/Tokyo", "yyyy-MM-dd");
+      }
+      var str = String(raw).trim();
+      if (str.length >= 10 && str.indexOf("-") !== -1) return str.substring(0, 10);
+      var d = new Date(raw);
+      if (!isNaN(d.getTime())) return Utilities.formatDate(d, "Asia/Tokyo", "yyyy-MM-dd");
+      return "";
+    }
+
+    // 1. 申請データ
+    var kSheet = ss.getSheetByName("申請データ");
+    if (kSheet && kSheet.getLastRow() > 1) {
+      var kValues = kSheet.getDataRange().getValues();
+      var kHeader = kValues[0];
+      var kKeep = [kHeader];
+      var kArchive = [];
+
+      for (var i = 1; i < kValues.length; i++) {
+        var ymd = parseYmd(kValues[i][3]);
+        if (ymd && ymd < cutoff) {
+          kArchive.push(kValues[i]);
+        } else {
+          kKeep.push(kValues[i]);
+        }
+      }
+      movedSummary.kintaiMoved = kArchive.length;
+
+      if (!dryRun && kArchive.length > 0) {
+        var kArchSheet = ss.getSheetByName("申請データ_アーカイブ");
+        if (!kArchSheet) {
+          kArchSheet = ss.insertSheet("申請データ_アーカイブ");
+          kArchSheet.appendRow(kHeader);
+        }
+        kArchSheet.getRange(kArchSheet.getLastRow() + 1, 1, kArchive.length, kHeader.length).setValues(kArchive);
+
+        kSheet.clearContents();
+        kSheet.getRange(1, 1, kKeep.length, kHeader.length).setValues(kKeep);
+      }
+    }
+
+    // 2. シフト予定
+    var sSheet = ss.getSheetByName("シフト予定");
+    if (sSheet && sSheet.getLastRow() > 1) {
+      var sValues = sSheet.getDataRange().getValues();
+      var sHeader = sValues[0];
+      var sKeep = [sHeader];
+      var sArchive = [];
+
+      for (var j = 1; j < sValues.length; j++) {
+        var sYmd = parseYmd(sValues[j][1]);
+        if (sYmd && sYmd < cutoff) {
+          sArchive.push(sValues[j]);
+        } else {
+          sKeep.push(sValues[j]);
+        }
+      }
+      movedSummary.shiftMoved = sArchive.length;
+
+      if (!dryRun && sArchive.length > 0) {
+        var sArchSheet = ss.getSheetByName("シフト予定_アーカイブ");
+        if (!sArchSheet) {
+          sArchSheet = ss.insertSheet("シフト予定_アーカイブ");
+          sArchSheet.appendRow(sHeader);
+        }
+        sArchSheet.getRange(sArchSheet.getLastRow() + 1, 1, sArchive.length, sHeader.length).setValues(sArchive);
+
+        sSheet.clearContents();
+        sSheet.getRange(1, 1, sKeep.length, sHeader.length).setValues(sKeep);
+      }
+    }
+
+    return {
+      success: true,
+      summary: movedSummary,
+      message: (dryRun ? "[確認のみ] " : "") +
+        "基準日(" + cutoff + ")より前の移動対象: 申請データ " + movedSummary.kintaiMoved + "件 / シフト予定 " + movedSummary.shiftMoved + "件"
+    };
+  } catch (e) {
+    return { success: false, message: "アーカイブエラー: " + e.message };
+  }
 }

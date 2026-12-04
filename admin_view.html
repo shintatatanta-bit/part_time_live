@@ -962,32 +962,32 @@ overflow: visible !important; /* 👈 スティッキーが隠れたり途切れ
         var now = new Date();
         var y = now.getFullYear();
         var m = String(now.getMonth() + 1).padStart(2, '0');
-        
-        // カレンダーの月をセット（これはカレンダー用なので残します）
-        document.getElementById('calendarMonth').value = y + '-' + m;
 
+        document.getElementById('calendarMonth').value = y + '-' + m;
         renderFreePalette();
-        loadStaffList();
-        loadAccountOptions();
-        loadAccountQrOptions();
-        
-        // 💡 【追加】画面を開いた時に「月半期の開始日・終了日」を自動セットする
         setCurrentPeriodToToday();
-        
-        fetchSummary();
-        loadLineHistory();
+
+        // 第1段階：画面の要となる未提出アラート・シフトカレンダー・当期集計を優先実行
         loadPendingStaff();
-        loadShiftNotifications();
-        loadDuplicateKintaiAlerts();
-        
-        // 💡 画面を開いた時にサーバーから上限人数を取得して入力欄にセットする
-        google.script.run.withSuccessHandler(function(limit) {
-          var input = document.getElementById('maxStaffLimitInput');
-          if (input) {
-            input.value = limit;
-            updateAccountQrGuide(); // 読み込み後にQRなどの表示を更新
-          }
-        }).getMaxStaffLimit();
+        loadStaffList();
+        fetchSummary();
+
+        // 第2段階：少し遅らせて履歴・通知・管理モーダル用データを取得し初期通信の集中を緩和
+        setTimeout(function() {
+          loadAccountOptions();
+          loadAccountQrOptions();
+          loadLineHistory();
+          loadShiftNotifications();
+          loadDuplicateKintaiAlerts();
+
+          google.script.run.withSuccessHandler(function(limit) {
+            var input = document.getElementById('maxStaffLimitInput');
+            if (input) {
+              input.value = limit;
+              updateAccountQrGuide();
+            }
+          }).getMaxStaffLimit();
+        }, 400);
       };
 
       // 💡 今日が1〜15日なら前半、16日〜末日なら後半を自動セット
