@@ -4108,3 +4108,11 @@ function saveImamuraAdvance(yearMonth, amount) {
     return { success: false, message: "保存エラー: " + e.message };
   }
 }
+
+function getEffectiveWagesMap(staffIds, yearMonth, half) {
+  var result = {};
+  (staffIds || []).forEach(function(sId) {
+    result[sId] = getEffectiveHourlyWage(sId, yearMonth, half);
+  });
+  return result;
+}

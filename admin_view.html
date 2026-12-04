@@ -1807,135 +1807,115 @@ html += '</div>';
         return { yearMonth: ym, half: half, periodKey: ym + '_' + half };
       }
 
-      // 💰 時給を反映して集計カードを描画する関数（製造・レストラン別合計＆日別区分切替対応版）
       function renderSummaryCardsWithWages(staffSummaryList, periodInfo, grandTotal, container, totalBox) {
-        // 再描画前に開いているカードのIDを記憶しておく
-        var openedCardIds = [];
-        document.querySelectorAll('.staff-card.open').forEach(function(el) {
-          openedCardIds.push(el.id);
-        });
+  var openedCardIds = [];
+  document.querySelectorAll('.staff-card.open').forEach(function(el) {
+    openedCardIds.push(el.id);
+  });
 
-        var completedCount = 0;
-        var grandTotalSalary = 0;
-        var grandMfgSalary = 0;
-        var grandRestSalary = 0;
-        var processedData = [];
+  var staffIds = staffSummaryList.map(function(item) { return item.staffId; });
 
-        staffSummaryList.forEach(function(item, idx) {
-          google.script.run.withSuccessHandler(function(wage) {
-            var totalHours = item.totalWorkMinutes / 60;
-            var estimatedSalary = Math.round(totalHours * wage);
-            var mfgSalary = Math.round((item.mfgWorkMinutes / 60) * wage);
-            var restSalary = Math.round((item.restWorkMinutes / 60) * wage);
-            
-            processedData[idx] = {
-              item: item,
-              wage: wage,
-              salary: estimatedSalary
-            };
+  google.script.run
+    .withSuccessHandler(function(wageMap) {
+      wageMap = wageMap || {};
+      var grandTotalSalary = 0;
+      var grandMfgSalary = 0;
+      var grandRestSalary = 0;
+      var gTotalCost = 0;
+      var html = '';
 
-            grandTotalSalary += estimatedSalary;
-            grandMfgSalary += mfgSalary;
-            grandRestSalary += restSalary;
-            completedCount++;
+      staffSummaryList.forEach(function(item) {
+        var wage = Number(wageMap[item.staffId]) || 1000;
+        var totalHours = item.totalWorkMinutes / 60;
+        var salary = Math.round(totalHours * wage);
+        var mfgSalary = Math.round((item.mfgWorkMinutes / 60) * wage);
+        var restSalary = Math.round((item.restWorkMinutes / 60) * wage);
 
-            if (completedCount === staffSummaryList.length) {
-              var html = '';
-              var gTotalCost = 0;
+        grandTotalSalary += salary;
+        grandMfgSalary += mfgSalary;
+        grandRestSalary += restSalary;
+        gTotalCost += item.totalCost;
 
-              processedData.forEach(function(data) {
-                var item = data.item;
-                var wage = data.wage;
-                var salary = data.salary;
-                var cardId = 'card-' + item.staffId;
-                var isOpenClass = openedCardIds.indexOf(cardId) !== -1 ? ' open' : '';
-                
-                gTotalCost += item.totalCost;
+        var cardId = 'card-' + item.staffId;
+        var isOpenClass = openedCardIds.indexOf(cardId) !== -1 ? ' open' : '';
+        var restTag = item.restWorkMinutes > 0
+          ? '<span style="background:#fef3c7; color:#b45309; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:600;">🍽️ レストランあり</span>'
+          : '';
 
-                // レストラン勤務が含まれるスタッフにはバッジ表示
-                var restTag = item.restWorkMinutes > 0
-                  ? '<span style="background:#fef3c7; color:#b45309; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:600;">🍽️ レストランあり</span>'
-                  : '';
+        html += '<div class="staff-card' + isOpenClass + '" id="' + cardId + '">';
+        html += '<div class="staff-header" onclick="toggleCard(\'' + cardId + '\')">';
+        html += '<div class="staff-info">';
+        html += '<h4>' + escapeHtml(item.staffName) + ' (' + escapeHtml(item.assignedAccount) + ')' + restTag + ' <span id="staff-alert-' + item.staffId + '"></span></h4>';
+        html += '<p>勤務日数: ' + item.daysCount + '日 / 労働合計: <strong>' + item.totalWorkHoursStr + '</strong></p>';
+        html += '</div>';
+        html += '<div class="staff-summary-badge">';
+        html += '<div class="badge-main" style="color: var(--success-color);">給与総額: ¥' + salary.toLocaleString() + ' <span style="font-size:0.7rem; color:var(--text-sub);">(時給 ' + wage.toLocaleString() + '円)</span></div>';
+        html += '<div class="badge-sub">交通費: ¥' + item.totalCost.toLocaleString() + ' / 休憩合計: ' + item.totalBreakHoursStr + '</div>';
+        html += '<div style="font-size: 0.7rem; color: var(--text-sub); margin-top:2px;">詳細 ▼</div>';
+        html += '</div></div>';
 
-                html += '<div class="staff-card' + isOpenClass + '" id="' + cardId + '">';
-                html += '<div class="staff-header" onclick="toggleCard(\'' + cardId + '\')">';
-                
-                html += '<div class="staff-info">';
-                html += '<h4>' + escapeHtml(item.staffName) + ' (' + escapeHtml(item.assignedAccount) + ')' + restTag + ' <span id="staff-alert-' + item.staffId + '"></span></h4>';
-                html += '<p>勤務日数: ' + item.daysCount + '日 / 労働合計: <strong>' + item.totalWorkHoursStr + '</strong></p>';
-                html += '</div>';
-                
-                html += '<div class="staff-summary-badge">';
-                html += '<div class="badge-main" style="color: var(--success-color);">給与総額: ¥' + salary.toLocaleString() + ' <span style="font-size:0.7rem; color:var(--text-sub);">(時給 ' + wage.toLocaleString() + '円)</span></div>';
-                html += '<div class="badge-sub">交通費: ¥' + item.totalCost.toLocaleString() + ' / 休憩合計: ' + item.totalBreakHoursStr + '</div>';
-                html += '<div style="font-size: 0.7rem; color: var(--text-sub); margin-top:2px;">詳細 ▼</div>';
-                html += '</div></div>';
+        html += '<div class="staff-details">';
+        if (item.records.length === 0) {
+          html += '<p style="font-size:0.8rem; color:var(--text-sub); text-align:center; margin:8px 0;">この期間の申請データはありません</p>';
+        } else {
+          html += '<table><thead><tr><th>勤務日</th><th>時間</th><th>休憩</th><th>交通費</th><th style="width:110px; text-align:center;">請求区分</th></tr></thead><tbody>';
+          item.records.forEach(function(rec) {
+            var isRest = (rec.category === 'レストラン');
+            var selectBg = isRest ? 'background:#fef3c7; color:#b45309; border-color:#f59e0b; font-weight:bold;' : 'background:#f8fafc; color:#334155;';
+            html += '<tr>';
+            html += '<td>' + rec.workDate + '</td>';
+            html += '<td>' + rec.startTime + ' 〜 ' + rec.endTime + '</td>';
+            html += '<td>' + rec.breakTime + '分</td>';
+            html += '<td>¥' + rec.transportCost.toLocaleString() + '</td>';
+            html += '<td style="text-align:center; padding:4px;">';
+            html += '<select style="margin:0; padding:4px 6px; font-size:0.75rem; ' + selectBg + '" onchange="changeKintaiCategory(\'' + rec.requestId + '\', this.value, this)">';
+            html += '<option value="製造"' + (!isRest ? ' selected' : '') + '>製造</option>';
+            html += '<option value="レストラン"' + (isRest ? ' selected' : '') + '>レストラン</option>';
+            html += '</select>';
+            html += '</td>';
+            html += '</tr>';
+          });
+          html += '</tbody></table>';
+        }
+        html += '</div></div>';
+      });
 
-                html += '<div class="staff-details">';
-                if (item.records.length === 0) {
-                  html += '<p style="font-size:0.8rem; color:var(--text-sub); text-align:center; margin:8px 0;">この期間の申請データはありません</p>';
-                } else {
-                  html += '<table><thead><tr><th>勤務日</th><th>時間</th><th>休憩</th><th>交通費</th><th style="width:110px; text-align:center;">請求区分</th></tr></thead><tbody>';
-                  item.records.forEach(function(rec) {
-                    var isRest = (rec.category === 'レストラン');
-                    var selectBg = isRest ? 'background:#fef3c7; color:#b45309; border-color:#f59e0b; font-weight:bold;' : 'background:#f8fafc; color:#334155;';
-                    html += '<tr>';
-                    html += '<td>' + rec.workDate + '</td>';
-                    html += '<td>' + rec.startTime + ' 〜 ' + rec.endTime + '</td>';
-                    html += '<td>' + rec.breakTime + '分</td>';
-                    html += '<td>¥' + rec.transportCost.toLocaleString() + '</td>';
-                    html += '<td style="text-align:center; padding:4px;">';
-                    html += '<select style="margin:0; padding:4px 6px; font-size:0.75rem; ' + selectBg + '" onchange="changeKintaiCategory(\'' + rec.requestId + '\', this.value, this)">';
-                    html += '<option value="製造"' + (!isRest ? ' selected' : '') + '>製造</option>';
-                    html += '<option value="レストラン"' + (isRest ? ' selected' : '') + '>レストラン</option>';
-                    html += '</select>';
-                    html += '</td>';
-                    html += '</tr>';
-                  });
-                  html += '</tbody></table>';
-                }
-                html += '</div></div>';
+      container.innerHTML = html;
 
-                checkStaffAlertBadge(item.staffId);
-              });
+      if (grandTotal) {
+        var taxExcludedTransport = Math.round(gTotalCost / 1.1);
+        var grandTotalExcludingTax = grandTotalSalary + taxExcludedTransport;
+        var mfgTransportExTax = Math.round((grandTotal.mfgCost || 0) / 1.1);
+        var mfgTotalExTax = grandMfgSalary + mfgTransportExTax;
+        var restTransportExTax = Math.round((grandTotal.restCost || 0) / 1.1);
+        var restTotalExTax = grandRestSalary + restTransportExTax;
 
-              container.innerHTML = html;
+        var summaryHtml = '';
+        summaryHtml += '<div style="margin-bottom:8px;">';
+        summaryHtml += '労働合計: ' + grandTotal.totalWorkHoursStr +
+          ' ／ 給与総額合計: ¥' + grandTotalSalary.toLocaleString() +
+          ' ／ 交通費合計 (税抜): ¥' + taxExcludedTransport.toLocaleString() +
+          ' <span style="margin-left:10px; padding-left:10px; border-left:2px solid #93c5fd; color:#b45309; font-weight:bold; font-size:1.05em;">総合計 (税抜): ¥' + grandTotalExcludingTax.toLocaleString() + '</span>';
+        summaryHtml += '</div>';
 
-              // 💡 全体合計 ＋ 製造・レストラン別の内訳を表示
-              if (grandTotal) {
-                var taxExcludedTransport = Math.round(gTotalCost / 1.1);
-                var grandTotalExcludingTax = grandTotalSalary + taxExcludedTransport;
+        summaryHtml += '<div style="display:flex; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px dashed #93c5fd; font-size:0.8rem;">';
+        summaryHtml += '<div style="flex:1; min-width:260px; background:#ffffff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 10px; color:#1e3a8a;">';
+        summaryHtml += '<strong>🏭 製造：</strong> ' + (grandTotal.mfgWorkHoursStr || '0時間0分') + ' ／ 給与 ¥' + grandMfgSalary.toLocaleString() + ' ／ 交通費(税抜) ¥' + mfgTransportExTax.toLocaleString() + ' ／ <strong style="color:#1d4ed8;">計 ¥' + mfgTotalExTax.toLocaleString() + '</strong>';
+        summaryHtml += '</div>';
+        summaryHtml += '<div style="flex:1; min-width:260px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:8px 10px; color:#92400e;">';
+        summaryHtml += '<strong>🍽️ レストラン：</strong> ' + (grandTotal.restWorkHoursStr || '0時間0分') + ' ／ 給与 ¥' + grandRestSalary.toLocaleString() + ' ／ 交通費(税抜) ¥' + restTransportExTax.toLocaleString() + ' ／ <strong style="color:#b45309;">計 ¥' + restTotalExTax.toLocaleString() + '</strong>';
+        summaryHtml += '</div>';
+        summaryHtml += '</div>';
 
-                var mfgTransportExTax = Math.round((grandTotal.mfgCost || 0) / 1.1);
-                var mfgTotalExTax = grandMfgSalary + mfgTransportExTax;
-
-                var restTransportExTax = Math.round((grandTotal.restCost || 0) / 1.1);
-                var restTotalExTax = grandRestSalary + restTransportExTax;
-
-                var summaryHtml = '';
-                summaryHtml += '<div style="margin-bottom:8px;">';
-                summaryHtml += '労働合計: ' + grandTotal.totalWorkHoursStr + 
-                  ' ／ 給与総額合計: ¥' + grandTotalSalary.toLocaleString() + 
-                  ' ／ 交通費合計 (税抜): ¥' + taxExcludedTransport.toLocaleString() + 
-                  ' <span style="margin-left:10px; padding-left:10px; border-left:2px solid #93c5fd; color:#b45309; font-weight:bold; font-size:1.05em;">総合計 (税抜): ¥' + grandTotalExcludingTax.toLocaleString() + '</span>';
-                summaryHtml += '</div>';
-
-                summaryHtml += '<div style="display:flex; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px dashed #93c5fd; font-size:0.8rem;">';
-                summaryHtml += '<div style="flex:1; min-width:260px; background:#ffffff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 10px; color:#1e3a8a;">';
-                summaryHtml += '<strong>🏭 製造：</strong> ' + (grandTotal.mfgWorkHoursStr || '0時間0分') + ' ／ 給与 ¥' + grandMfgSalary.toLocaleString() + ' ／ 交通費(税抜) ¥' + mfgTransportExTax.toLocaleString() + ' ／ <strong style="color:#1d4ed8;">計 ¥' + mfgTotalExTax.toLocaleString() + '</strong>';
-                summaryHtml += '</div>';
-                summaryHtml += '<div style="flex:1; min-width:260px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:8px 10px; color:#92400e;">';
-                summaryHtml += '<strong>🍽️ レストラン：</strong> ' + (grandTotal.restWorkHoursStr || '0時間0分') + ' ／ 給与 ¥' + grandRestSalary.toLocaleString() + ' ／ 交通費(税抜) ¥' + restTransportExTax.toLocaleString() + ' ／ <strong style="color:#b45309;">計 ¥' + restTotalExTax.toLocaleString() + '</strong>';
-                summaryHtml += '</div>';
-                summaryHtml += '</div>';
-
-                document.getElementById('grandTotalText').innerHTML = summaryHtml;
-                totalBox.style.display = 'block';
-              }
-            }
-          }).getEffectiveHourlyWage(item.staffId, periodInfo.yearMonth, periodInfo.half);
-        });
+        document.getElementById('grandTotalText').innerHTML = summaryHtml;
+        totalBox.style.display = 'block';
       }
+    })
+    .withFailureHandler(function(err) {
+      container.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--danger-color); font-size: 0.85rem;">時給の読み込みに失敗しました: ' + escapeHtml(err.message) + '</div>';
+    })
+    .getEffectiveWagesMap(staffIds, periodInfo.yearMonth, periodInfo.half);
+}
 
       // 💡 日別の請求区分（製造 / レストラン）を更新して再集計する関数
       function changeKintaiCategory(requestId, newCategory, selectEl) {
