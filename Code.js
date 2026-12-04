@@ -4116,3 +4116,21 @@ function getEffectiveWagesMap(staffIds, yearMonth, half) {
   });
   return result;
 }
+
+/**
+ * 💡 指定年月のカレンダー表示に必要なデータを1回でまとめて取得する関数
+ */
+function getCalendarBundle(yearMonth) {
+  var holRes = getJapaneseHolidays(yearMonth);
+  var closedRes = getClosedDays(yearMonth);
+  var shiftRes = getShiftSchedule(yearMonth);
+  var freeRes = getFreeSchedules(yearMonth);
+
+  return {
+    success: true,
+    holidays: holRes && holRes.success ? holRes.holidays : {},
+    closedDays: closedRes && closedRes.success ? closedRes.closedDays : [],
+    shifts: shiftRes && shiftRes.success ? shiftRes.shifts : [],
+    freeSchedules: freeRes && freeRes.success ? freeRes.freeSchedules : []
+  };
+}

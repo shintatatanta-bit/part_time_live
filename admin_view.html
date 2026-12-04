@@ -1440,13 +1440,40 @@ overflow: visible !important; /* 👈 スティッキーが隠れたり途切れ
       }
 
       function loadCalendar() {
-        var yearMonthVal = document.getElementById('calendarMonth').value;
-        if (!yearMonthVal) return;
+  var yearMonthVal = document.getElementById('calendarMonth').value;
+  if (!yearMonthVal) return;
 
-        // 💡 読み込み中のプレースホルダーなどを出す場合はここに記述
+  var gridEl = document.getElementById('calendarGrid');
+  var listEl = document.getElementById('calendarList');
 
-        let completedCount = 0;
-        const totalTasks = 4;
+  google.script.run
+    .withSuccessHandler(function(bundle) {
+      if (!bundle || !bundle.success) {
+        if (gridEl) gridEl.style.display = 'grid';
+        return;
+      }
+      cachedHolidaysMap = bundle.holidays || {};
+      cachedClosedDays = bundle.closedDays || [];
+      cachedShiftsData = bundle.shifts || [];
+      cachedFreeSchedules = bundle.freeSchedules || [];
+
+      renderCurrentView();
+      renderMonthlyMemoSummary();
+
+      if (currentViewMode === 'grid') {
+        if (gridEl) gridEl.style.display = 'grid';
+        if (listEl) listEl.style.display = 'none';
+      } else {
+        if (listEl) listEl.style.display = 'flex';
+        if (gridEl) gridEl.style.display = 'none';
+      }
+    })
+    .withFailureHandler(function(err) {
+      console.error('カレンダー読み込みエラー:', err);
+      if (gridEl) gridEl.style.display = 'grid';
+    })
+    .getCalendarBundle(yearMonthVal);
+}
 
         function checkAllLoaded() {
           completedCount++;
