@@ -2098,8 +2098,16 @@ html += '</div>';
         if (!container) return;
         container.innerHTML = '<div style="text-align: center; color: var(--text-sub); font-size: 0.85rem; padding: 6px;">確認中...</div>';
 
+        var settled = false;
+        var timerId = setTimeout(function() {
+          if (settled) return;
+          container.innerHTML = '<div style="text-align: center; color: var(--danger-color); font-size: 0.85rem; padding: 6px;">読み込みに時間がかかっています <button type="button" class="secondary" style="margin-left:8px; padding:2px 8px; font-size:0.75rem;" onclick="loadPendingStaff()">再試行</button></div>';
+        }, 12000);
+
         google.script.run
           .withSuccessHandler(function(res) {
+            settled = true;
+            clearTimeout(timerId);
             if (!res || !res.success) {
               container.innerHTML = '<div style="text-align: center; color: var(--danger-color); font-size: 0.85rem; padding: 6px;">未提出者の確認に失敗しました <button type="button" class="secondary" style="margin-left:8px; padding:2px 8px; font-size:0.75rem;" onclick="loadPendingStaff()">再試行</button></div>';
               return;
@@ -2116,6 +2124,8 @@ html += '</div>';
             container.innerHTML = html;
           })
           .withFailureHandler(function(err) {
+            settled = true;
+            clearTimeout(timerId);
             console.error('未提出者アラート取得エラー:', err);
             container.innerHTML = '<div style="text-align: center; color: var(--danger-color); font-size: 0.85rem; padding: 6px;">読み込みがタイムアウトしました <button type="button" class="secondary" style="margin-left:8px; padding:2px 8px; font-size:0.75rem;" onclick="loadPendingStaff()">再試行</button></div>';
           })

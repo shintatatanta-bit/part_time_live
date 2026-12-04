@@ -1359,35 +1359,49 @@ function getLineHistory() {
 function getKintaiPendingStaff() {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    
+
+    var staffSheet = ss.getSheetByName("スタッフマスタ");
+    var validStaffMap = {};
+    if (staffSheet) {
+      var staffData = staffSheet.getDataRange().getValues();
+      for (var s = 1; s < staffData.length; s++) {
+        var stId = String(staffData[s][0] || "").trim();
+        var stName = String(staffData[s][1] || "").trim();
+        var stStatus = String(staffData[s][4] || "").trim();
+        if (!stId || isTestStaff(stName) || stStatus === "退職") continue;
+        validStaffMap[stId] = stName;
+      }
+    }
+
     var today = new Date();
     var startDate = new Date();
     startDate.setDate(today.getDate() - 30);
-    
+
     var todayStr = Utilities.formatDate(today, "Asia/Tokyo", "yyyy-MM-dd");
     var startStr = Utilities.formatDate(startDate, "Asia/Tokyo", "yyyy-MM-dd");
 
     var shiftSheet = ss.getSheetByName("シフト予定");
     if (!shiftSheet) return { success: true, pendingList: [] };
     var shiftData = shiftSheet.getDataRange().getValues();
-    
-    var scheduledMap = {}; 
+
+    var scheduledMap = {};
     for (var i = 1; i < shiftData.length; i++) {
       var row = shiftData[i];
       var wDate = row[1];
-      var sId = row[2];
-      var sName = row[3];
+      var sId = String(row[2] || "").trim();
+      var sName = String(row[3] || "").trim();
       if (!wDate || !sId) continue;
-      
+      if (Object.keys(validStaffMap).length > 0 && !validStaffMap[sId]) continue;
+
       var d = new Date(wDate);
       if (isNaN(d.getTime())) continue;
       var dStr = Utilities.formatDate(d, "Asia/Tokyo", "yyyy-MM-dd");
-      
+
       if (dStr >= startStr && dStr <= todayStr) {
         var key = sId + "_" + dStr;
         scheduledMap[key] = {
           staffId: sId,
-          staffName: sName,
+          staffName: validStaffMap[sId] || sName,
           targetDate: dStr
         };
       }
@@ -1398,14 +1412,14 @@ function getKintaiPendingStaff() {
       var kintaiData = dataSheet.getDataRange().getValues();
       for (var j = 1; j < kintaiData.length; j++) {
         var kRow = kintaiData[j];
-        var kStaffId = kRow[1];
+        var kStaffId = String(kRow[1] || "").trim();
         var kDate = kRow[3];
         if (!kStaffId || !kDate) continue;
-        
+
         var kd = new Date(kDate);
         if (isNaN(kd.getTime())) continue;
         var kdStr = Utilities.formatDate(kd, "Asia/Tokyo", "yyyy-MM-dd");
-        
+
         var submittedKey = kStaffId + "_" + kdStr;
         if (scheduledMap[submittedKey]) {
           delete scheduledMap[submittedKey];
@@ -1417,7 +1431,7 @@ function getKintaiPendingStaff() {
     for (var key in scheduledMap) {
       pendingList.push(scheduledMap[key]);
     }
-    
+
     pendingList.sort(function(a, b) {
       return new Date(a.targetDate) - new Date(b.targetDate);
     });
