@@ -783,7 +783,7 @@ function getShiftSchedule(yearMonth) {
       var workDate = row[1];
       var staffId = String(row[2] || "").trim();
       var staffName = String(row[3] || "").trim();
-      var dailyMemo = String(row[4] || "").trim(); // ← 🚨ここが超重要！
+      var dailyMemo = formatShiftMemoCell(row[4]); // ← 🚨ここが超重要！
       
       if (!workDate || !staffId) continue;
       
@@ -921,9 +921,18 @@ function saveAllSchedules(data) {
     });
     
     shiftSheet.clearContents();
-    if (newShiftRows.length > 0) {
-      shiftSheet.getRange(1, 1, newShiftRows.length, newShiftRows[0].length).setValues(newShiftRows);
-    }
+if (newShiftRows.length > 0) {
+  var rowCount = newShiftRows.length;
+  var colCount = newShiftRows[0].length;
+  if (rowCount > 1 && colCount >= 5) {
+    shiftSheet.getRange(2, 5, rowCount - 1, 1).setNumberFormat("@");
+  }
+  shiftSheet.getRange(1, 1, rowCount, colCount).setValues(newShiftRows);
+  var lastR = shiftSheet.getLastRow();
+  if (lastR > 1) {
+    shiftSheet.getRange(2, 5, lastR - 1, 1).setNumberFormat("@");
+  }
+}
     
     var holSheet = ss.getSheetByName("休業日");
     if (!holSheet) {
@@ -1132,14 +1141,24 @@ function saveShiftPreferences(data) {
     
     targetRequests.forEach(function(req) {
       var shiftId = "shift_" + Utilities.getUuid().substring(0, 8);
-      // E列に req.memo を追加保存
-      newRows.push([shiftId, req.date, staffId, staffName, req.memo || ""]);
+      var cleanMemo = String(req.memo || "").trim();
+      var m = cleanMemo.match(/^(\d{1,2})\s*[-~〜ー]\s*(\d{1,2})$/);
+      if (m) {
+        cleanMemo = Number(m[1]) + ":00〜" + Number(m[2]) + ":00";
+      }
+      // 先頭が記号だけの場合にスプレッドシートで数式扱いされないよう文字列で保存
+      var memoToSave = /^[=+\-@]/.test(cleanMemo) ? "'" + cleanMemo : cleanMemo;
+      newRows.push([shiftId, req.date, staffId, staffName, memoToSave]);
     });
     
     sheet.clearContents();
-    if (newRows.length > 0) {
-      sheet.getRange(1, 1, newRows.length, newRows[0].length).setValues(newRows);
-    }
+if (newRows.length > 0) {
+  sheet.getRange(1, 1, newRows.length, newRows[0].length).setValues(newRows);
+  var lastR = sheet.getLastRow();
+  if (lastR > 1) {
+    sheet.getRange(2, 5, lastR - 1, 1).setNumberFormat("@");
+  }
+}
 
     var notifSheet = ss.getSheetByName("希望通知ログ");
     if (!notifSheet) {
@@ -4499,4 +4518,24 @@ function archiveOldLogs(cutoffDateStr, dryRun) {
   } catch (e) {
     return { success: false, message: "ログアーカイブエラー: " + e.message };
   }
+}
+
+function formatShiftMemoCell(rawVal) {
+  if (rawVal === null || rawVal === undefined || rawVal === "") return "";
+  if (rawVal instanceof Date && !isNaN(rawVal.getTime())) {
+    var year = rawVal.getFullYear();
+    var hh = ("0" + rawVal.getHours()).slice(-2);
+    var mm = ("0" + rawVal.getMinutes()).slice(-2);
+    var ss = rawVal.getSeconds();
+    // 1899年などの時刻シリアル由来は HH:mm として扱う
+    if (year < 1970) {
+      return hh + ":" + mm;
+    }
+    // 時刻が 00:00:00 なら日付表記、それ以外は必要応じて整形
+    if (hh === "00" && mm === "00" && ss === 0) {
+      return (rawVal.getMonth() + 1) + "/" + rawVal.getDate();
+    }
+    return (rawVal.getMonth() + 1) + "/" + rawVal.getDate() + " " + hh + ":" + mm;
+  }
+  return String(rawVal).trim();
 }

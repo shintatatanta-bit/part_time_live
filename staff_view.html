@@ -184,7 +184,7 @@
 
         <div id="dailyMemoContainer" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;"></div>
 
-        <button type="button" onclick="submitPreferences()">シフト希望を送信する</button>
+        <button type="button" id="prefSubmitBtn" onclick="submitPreferences(this)">シフト希望を送信する</button>
       </div>
 
       <!-- 🔒 勤怠確認・確定ビュー -->
@@ -766,18 +766,18 @@
         
         if (dates.length > 0) {
           html += '<div style="margin-top: 16px; margin-bottom: 8px; font-weight: bold; font-size: 0.85rem; color: var(--text-main); border-top: 1px dashed var(--border-color); padding-top: 12px;">';
-          html += '📝 選択した日ごとの伝達事項・備考';
+          html += '📝 選択した日ごとの伝達事項・備考（例: 9-15, 9~15, 13~）';
           html += '</div>';
         }
 
         dates.forEach(function(dStr) {
-          var dObj = new Date(dStr);
-          var displayDate = (dObj.getMonth() + 1) + '/' + dObj.getDate();
+          var parts = dStr.split('-');
+          var displayDate = Number(parts[1]) + '/' + Number(parts[2]);
           var currentMemo = escapeHtml(selectedDatesMap[dStr]);
           
           html += '<div style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; background: #f8fafc; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 6px;">';
           html += '<span style="font-weight: bold; width: 45px; color: var(--accent-color);">' + displayDate + '</span>';
-          html += '<input type="text" placeholder="伝達事項（任意）" value="' + currentMemo + '" ';
+          html += '<input type="text" placeholder="例: 9-15, 9~15, 13~" value="' + currentMemo + '" ';
           html += 'onchange="updateDailyMemo(\'' + dStr + '\', this.value)" style="flex-grow: 1; padding: 6px; margin: 0; font-size: 0.85rem; background: #fff;">';
           html += '</div>';
         });
@@ -786,7 +786,8 @@
 
       function updateDailyMemo(dateStr, val) {
         if (selectedDatesMap[dateStr] !== undefined) {
-          selectedDatesMap[dateStr] = val;
+          selectedDatesMap[dateStr] = normalizeShiftMemoInput(val);
+          renderDailyMemos();
         }
       }
 
@@ -796,7 +797,7 @@
         if (countEl) countEl.innerText = '選択中の日数: ' + count + '日';
       }
 
-      function submitPreferences() {
+      function submitPreferences(btnEl) {
         var datesArray = Object.keys(selectedDatesMap);
         if (datesArray.length === 0) {
           alert('出勤希望日を1日以上選択してください。');
@@ -804,21 +805,24 @@
         }
 
         var dailyRequests = datesArray.map(function(dStr) {
-          return { date: dStr, memo: selectedDatesMap[dStr] };
+          return { date: dStr, memo: normalizeShiftMemoInput(selectedDatesMap[dStr]) };
         });
 
         var ymVal = document.getElementById('targetMonth').value;
+        var staffId = document.getElementById('staffId').value;
+        var staffName = document.getElementById('staffNameVal').value;
 
         var data = {
-          staffId: document.getElementById('staffId').value,
-          staffName: document.getElementById('staffNameVal').value,
+          staffId: staffId,
+          staffName: staffName,
           yearMonth: ymVal,
           dailyRequests: dailyRequests,
           memo: ""
         };
 
-        var btn = event.target;
-        // 💡 【追加】ボタンを押した瞬間にすぐ非活性化
+        var btn = btnEl || document.getElementById('prefSubmitBtn') || document.querySelector('#viewPref button[onclick*="submitPreferences"]');
+        var loadingEl = document.getElementById('loadingOverlay');
+        if (loadingEl) loadingEl.style.display = 'flex';
         if (btn) {
           btn.disabled = true;
           btn.innerText = '送信中...';
@@ -826,6 +830,7 @@
 
         google.script.run
           .withSuccessHandler(function(res) {
+            if (loadingEl) loadingEl.style.display = 'none';
             showToast(res.message, res.success);
             if (res.success) {
               selectedDatesMap = {};
@@ -838,7 +843,25 @@
               btn.innerText = 'シフト希望を送信する';
             }
           })
+          .withFailureHandler(function(err) {
+            if (loadingEl) loadingEl.style.display = 'none';
+            alert('送信エラーが発生しました: ' + err.message);
+            if (btn) {
+              btn.disabled = false;
+              btn.innerText = 'シフト希望を送信する';
+            }
+          })
           .saveShiftPreferences(data);
+      }
+
+      function normalizeShiftMemoInput(rawText) {
+        if (!rawText) return "";
+        var text = String(rawText).trim();
+        if (!text) return "";
+
+        return text
+          .replace(/-/g, "－")
+          .replace(/~/g, "～");
       }
 
       function loadStaffClosingData() {
