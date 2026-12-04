@@ -1475,48 +1475,6 @@ overflow: visible !important; /* 👈 スティッキーが隠れたり途切れ
           .getCalendarBundle(yearMonthVal);
       }
 
-        function checkAllLoaded() {
-          completedCount++;
-          if (completedCount === totalTasks) {
-            // すべてのデータが揃ったら一度だけカレンダーを描画＆メモ集計
-            renderCurrentView();
-            renderMonthlyMemoSummary();
-          }
-        }
-
-        // ① 祝日マップを並列取得
-        google.script.run
-          .withSuccessHandler(function(holidayRes) {
-            cachedHolidaysMap = holidayRes.success ? holidayRes.holidays : {};
-            checkAllLoaded();
-          })
-          .getJapaneseHolidays(yearMonthVal);
-
-        // ② 休業日を並列取得
-        google.script.run
-          .withSuccessHandler(function(closedRes) {
-            cachedClosedDays = closedRes.success ? closedRes.closedDays : [];
-            checkAllLoaded();
-          })
-          .getClosedDays(yearMonthVal);
-
-        // ③ シフト予定を並列取得
-        google.script.run
-          .withSuccessHandler(function(shiftRes) {
-            cachedShiftsData = shiftRes.success ? shiftRes.shifts : [];
-            checkAllLoaded();
-          })
-          .getShiftSchedule(yearMonthVal);
-
-        // ④ フリー予定を並列取得
-        google.script.run
-          .withSuccessHandler(function(freeRes) {
-            cachedFreeSchedules = freeRes.success ? freeRes.freeSchedules : [];
-            checkAllLoaded();
-          })
-          .getFreeSchedules(yearMonthVal);
-      }
-
       function renderCurrentView() {
         if (currentViewMode === 'grid') { renderGridCalendar(); } 
         else { renderListCalendar(); }
